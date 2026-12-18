@@ -2,14 +2,11 @@ use alpacars::data::enums::{DataFeed, TimeFrame, TimeFrameUnit};
 use alpacars::data::historical::stock::{StockBarsRequest, StockHistoricalDataClient};
 use jiff::Timestamp;
 use serde::Deserialize;
-use std::time::Duration;
-use tokio::time::interval;
 
 #[derive(Debug, Deserialize)]
 struct Config {
     feed: DataFeed,
     timeframe: TimeframeCfg,
-    poll_secs: u64,
     stocks: Vec<SymbolEntry>,
     start_date: String,
     end_date: String,
@@ -42,8 +39,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let text = std::fs::read_to_string("config.toml")?;
     let cfg: Config = toml::from_str(&text)?;
 
-    let mut ticker = interval(Duration::from_secs(cfg.poll_secs));
-
     // Main entry point into Alpaca
     let data = StockHistoricalDataClient::new(Some(&key), Some(&secret), false)?;
 
@@ -67,25 +62,27 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         feed: Some(cfg.feed.clone()),
         ..Default::default()
     };
+    let labels: std::collections::HashMap<&str, &str> = cfg
+        .stocks
+        .iter()
+        .map(|s| (s.ticker.as_str(), s.label.as_str()))
+        .collect();
 
-    // Set the backtester running
-    // Loop until ctrl + c is pressed
-    println!("running (better go catch it)...");
-    loop {
-        tokio::select! {
-        _ = ticker.tick() => {
-            // data pulled for each stock stored in bars then print each entry
-            println!("\n--- PULL ---");
-            let bars = data.get_stock_bars(&req).await?;
-            for (symbol, symbol_bars) in &bars {
-                let label = cfg.stocks.iter().find(|s| s.ticker == *symbol).map(|s| s.label.as_str()).unwrap_or(symbol);
-                println!("{label} ({symbol}): {} bars", symbol_bars.len());
-            }
-        }
-        _ = tokio::signal::ctrl_c() => break,
+    // Fetch stock information
+    println!("fetching ...");
+    let bars = data.get_stock_bars(&req).await?;
+
+    // Loop over each symbol for testing
+    for (symbol, symbol_bars) in &bars {
+        let label = labels.get(symbol.as_str()).copied().unwrap_or(symbol);
+        println!("\n{} ({symbol}), {} bars", label, symbol_bars.len());
+        for bar in symbol_bars {
+            println!(
+                "{} bar @ {:?}: close {:?}",
+                symbol, bar.timestamp, bar.close
+            );
         }
     }
 
-    println!("\n\nCleaned up and closing.");
     Ok(())
 }
