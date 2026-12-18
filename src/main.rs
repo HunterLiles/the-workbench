@@ -1,15 +1,24 @@
+use alpacars::data::enums::{DataFeed, TimeFrame, TimeFrameUnit};
 use alpacars::data::historical::stock::{StockBarsRequest, StockHistoricalDataClient};
+use jiff::Timestamp;
 use serde::Deserialize;
 use std::time::Duration;
-use tokio::signal;
 use tokio::time::interval;
 
 #[derive(Debug, Deserialize)]
 struct Config {
-    feed: String,
-    timeframe: Timeframe,
+    feed: DataFeed,
+    timeframe: TimeframeCfg,
     poll_secs: u64,
     stocks: Vec<SymbolEntry>,
+    start_date: String,
+    end_date: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct TimeframeCfg {
+    amount: u32,
+    unit: TimeFrameUnit,
 }
 
 #[derive(Debug, Deserialize, Clone)]
@@ -27,18 +36,6 @@ fn default_true() -> bool {
     true
 }
 
-#[derive(Debug, Deserialize)]
-enum Timeframe {
-    #[serde(rename = "1Min")]
-    OneMinute,
-    #[serde(rename = "5Min")]
-    FiveMinute,
-    #[serde(rename = "1Hour")]
-    OneHour,
-    #[serde(rename = "1Day")]
-    OneDay,
-} // rename because you cannot have number infront
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Init the backtester environment
@@ -50,12 +47,18 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let secret = std::env::var("APCA_SECRET").expect("missing secret");
 
     // Load config.toml
-    let cfg = load_config("config.toml")?;
+    let text = std::fs::read_to_string("config.toml")?;
+    let cfg: Config = toml::from_str(&text)?;
 
     let mut ticker = interval(Duration::from_secs(cfg.poll_secs));
 
     // Main entry point into Alpaca
     let data = StockHistoricalDataClient::new(Some(&key), Some(&secret), false)?;
+
+    // set timeframe from config.toml
+    let start: Timestamp = format!("{}T00:00:00Z", cfg.start_date).parse::<jiff::Timestamp>()?;
+    let end: Timestamp = format!("{}T23:59:59Z", cfg.end_date).parse::<jiff::Timestamp>()?;
+    let timeframe = TimeFrame::new(cfg.timeframe.amount, cfg.timeframe.unit);
 
     // Set the backtester running
     // Loop until ctrl + c is pressed
@@ -67,33 +70,28 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
             let symbols: Vec<String> = cfg.stocks.iter().filter(|s| s.enabled).map(|s| s.ticker.clone()).collect();
 
-            // pull 3 bars of data every poll_secs
-            let bars = data.get_stock_bars(&StockBarsRequest {
-                symbols,
-                limit: Some(3),
+            // setup request to API
+            let req = StockBarsRequest {
+                symbols: symbols.clone(),
+                timeframe: Some(timeframe.clone()),
+                start: Some(start),
+                end: Some(end),
+                feed: Some(cfg.feed.clone()),
                 ..Default::default()
-            }).await?;
+            };
 
+            // data pulled for each stock stored in bars then print each entry
+            let bars = data.get_stock_bars(&req).await?;
             for (symbol, symbol_bars) in &bars {
                 let label = cfg.stocks.iter().find(|s| s.ticker == *symbol).map(|s| s.label.as_str()).unwrap_or(symbol);
                 println!("{label} ({symbol}): {} bars", symbol_bars.len());
             }
 
         }
-        _ = signal::ctrl_c() => {
-            // Break out when ctrl + c is pressed
-            println!("\nCleaning up\n");
-            break;
-        }
+        _ = tokio::signal::ctrl_c() => break,
         }
     }
 
-    println!("Finished Closing");
+    println!("Cleaned up and closing.");
     Ok(())
-}
-
-fn load_config(path: &str) -> Result<Config, Box<dyn std::error::Error>> {
-    let text = std::fs::read_to_string(path)?;
-    let cfg: Config = toml::from_str(&text)?;
-    Ok(cfg)
 }
