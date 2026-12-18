@@ -24,16 +24,8 @@ struct TimeframeCfg {
 #[derive(Debug, Deserialize, Clone)]
 struct SymbolEntry {
     ticker: String,
-    #[serde(default = "default_label")]
     label: String,
-    #[serde(default = "default_true")]
     enabled: bool,
-}
-fn default_label() -> String {
-    String::new()
-}
-fn default_true() -> bool {
-    true
 }
 
 #[tokio::main]
@@ -60,38 +52,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let end: Timestamp = format!("{}T23:59:59Z", cfg.end_date).parse::<jiff::Timestamp>()?;
     let timeframe = TimeFrame::new(cfg.timeframe.amount, cfg.timeframe.unit);
 
+    // setup request to API
+    let symbols: Vec<String> = cfg
+        .stocks
+        .iter()
+        .filter(|s| s.enabled)
+        .map(|s| s.ticker.clone())
+        .collect();
+    let req = StockBarsRequest {
+        symbols: symbols.clone(),
+        timeframe: Some(timeframe.clone()),
+        start: Some(start),
+        end: Some(end),
+        feed: Some(cfg.feed.clone()),
+        ..Default::default()
+    };
+
     // Set the backtester running
     // Loop until ctrl + c is pressed
     println!("running (better go catch it)...");
     loop {
         tokio::select! {
         _ = ticker.tick() => {
-            println!("\n--- PULL ---");
-
-            let symbols: Vec<String> = cfg.stocks.iter().filter(|s| s.enabled).map(|s| s.ticker.clone()).collect();
-
-            // setup request to API
-            let req = StockBarsRequest {
-                symbols: symbols.clone(),
-                timeframe: Some(timeframe.clone()),
-                start: Some(start),
-                end: Some(end),
-                feed: Some(cfg.feed.clone()),
-                ..Default::default()
-            };
-
             // data pulled for each stock stored in bars then print each entry
+            println!("\n--- PULL -");
             let bars = data.get_stock_bars(&req).await?;
             for (symbol, symbol_bars) in &bars {
                 let label = cfg.stocks.iter().find(|s| s.ticker == *symbol).map(|s| s.label.as_str()).unwrap_or(symbol);
                 println!("{label} ({symbol}): {} bars", symbol_bars.len());
             }
-
         }
         _ = tokio::signal::ctrl_c() => break,
         }
     }
 
-    println!("Cleaned up and closing.");
+    println!("\n\nCleaned up and closing.");
     Ok(())
 }

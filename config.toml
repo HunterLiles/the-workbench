@@ -2,7 +2,7 @@ feed = "iex" # change to sip for the paid version
 poll_secs = 5 # number of pulls per second
 timeframe = { amount = 1, unit = "Min" } # unit: Min, Hour, Day, Week, Month
 start_date = "2024-01-01"
-end_date = "2024-12-31"
+end_date = "2024-01-02"
 
 [[stocks]]
 ticker = "AAPL"
