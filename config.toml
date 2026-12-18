@@ -1,0 +1,28 @@
+feed = "iex" # change to sip for the paid version
+poll_secs = 5 # number of pulls per second
+timeframe = "1Min" # 1Min, 5Min, 1Hour, 1Day
+
+[[stocks]]
+ticker = "AAPL"
+label = "Apple"
+enabled = true
+
+[[stocks]]
+ticker = "GOOG"
+label = "Alphabet"
+enabled = true
+
+[[stocks]]
+ticker = "GOOGL"
+label = "Alphabet"
+enabled = true
+
+[[stocks]]
+ticker = "AMD"
+label = "AMD"
+enabled = true
+
+[[stocks]]
+ticker = "NVDA"
+label = "NVIDIA"
+enabled = true
