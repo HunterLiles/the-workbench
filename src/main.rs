@@ -75,7 +75,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         tokio::select! {
         _ = ticker.tick() => {
             // data pulled for each stock stored in bars then print each entry
-            println!("\n--- PULL -");
+            println!("\n--- PULL ---");
             let bars = data.get_stock_bars(&req).await?;
             for (symbol, symbol_bars) in &bars {
                 let label = cfg.stocks.iter().find(|s| s.ticker == *symbol).map(|s| s.label.as_str()).unwrap_or(symbol);
