@@ -1,7 +1,11 @@
 use alpacars::data::enums::{DataFeed, TimeFrame, TimeFrameUnit};
 use alpacars::data::historical::stock::{StockBarsRequest, StockHistoricalDataClient};
+use alpacars::data::models::Bar;
 use jiff::Timestamp;
 use serde::Deserialize;
+
+mod results;
+use results::{SymbolResult, Trade, print_results};
 
 #[derive(Debug, Deserialize)]
 struct Config {
@@ -73,16 +77,37 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let bars = data.get_stock_bars(&req).await?;
 
     // Loop over each symbol for testing
+    let mut results = Vec::new();
     for (symbol, symbol_bars) in &bars {
         let label = labels.get(symbol.as_str()).copied().unwrap_or(symbol);
-        println!("\n{} ({symbol}), {} bars", label, symbol_bars.len());
-        for bar in symbol_bars {
-            println!(
-                "{} bar @ {:?}: close {:?}",
-                symbol, bar.timestamp, bar.close
-            );
-        }
+        results.push(buy_and_hold(symbol, label, symbol_bars));
     }
 
+    print_results(&results);
     Ok(())
+}
+
+// NOTE : Use this for testing against
+fn buy_and_hold(symbol: &str, label: &str, bars: &[Bar]) -> SymbolResult {
+    let mut trades = Vec::new();
+
+    if bars.len() >= 2 {
+        let entry = &bars[0]; // buy at the start
+        let exit = &bars[bars.len() - 1]; // sell at the end
+        trades.push(Trade {
+            symbol: symbol.to_string(),
+            entry_time: entry.timestamp,
+            entry_price: entry.close,
+            exit_time: exit.timestamp,
+            exit_price: exit.close,
+            qty: 1.0, // just one share
+            bars_held: bars.len() - 1,
+        }); // put all the information into trades
+    }
+
+    SymbolResult {
+        symbol: symbol.to_string(),
+        label: label.to_string(),
+        trades,
+    }
 }
