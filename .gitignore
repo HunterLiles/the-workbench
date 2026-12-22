@@ -1,3 +1,4 @@
 /target
 /strategies
 .env
+src/key.env
