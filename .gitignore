@@ -2,3 +2,4 @@
 /strategies
 .env
 src/key.env
+src/bin/key.env
